@@ -49,14 +49,6 @@ const stoneCarvingImages = [
   }
 ];
 
-function playSound() {
-  try {
-    const audio = new Audio('./audio/hit.mp3');
-    audio.volume = 0.3;
-    audio.play().catch(() => {});
-  } catch (e) {}
-}
-
 const gameState = {
   currentImageIndex: 0,
   difficulty: 3,
@@ -67,7 +59,8 @@ const gameState = {
   isCompleted: false,
   hintsUsed: 0,
   stars: 0,
-  timerInterval: null
+  timerInterval: null,
+  pieceImages: {}
 };
 
 function shuffleArray(array) {
@@ -92,12 +85,14 @@ function countInversions(arr) {
 }
 
 function isSolvable(arr, gridSize) {
-  const inversions = countInversions(arr.filter(n => n !== arr.length));
+  const totalPieces = gridSize * gridSize;
+  const emptyValue = totalPieces - 1;
+  const inversions = countInversions(arr.filter(n => n !== emptyValue));
   
   if (gridSize % 2 === 1) {
     return inversions % 2 === 0;
   } else {
-    const emptyRow = Math.floor(arr.indexOf(arr.length) / gridSize);
+    const emptyRow = Math.floor(arr.indexOf(emptyValue) / gridSize);
     const emptyRowFromBottom = gridSize - emptyRow;
     return (inversions + emptyRowFromBottom) % 2 === 1;
   }
@@ -108,7 +103,7 @@ function generatePuzzle(gridSize) {
   let pieces;
   
   do {
-    pieces = shuffleArray(Array.from({ length: totalPieces }, (_, i) => i + 1));
+    pieces = shuffleArray(Array.from({ length: totalPieces }, (_, i) => i));
   } while (!isSolvable(pieces, gridSize) || isAlreadySolved(pieces));
   
   return pieces;
@@ -116,7 +111,7 @@ function generatePuzzle(gridSize) {
 
 function isAlreadySolved(pieces) {
   for (let i = 0; i < pieces.length; i++) {
-    if (pieces[i] !== i + 1) {
+    if (pieces[i] !== i) {
       return false;
     }
   }
@@ -134,7 +129,7 @@ function swapPieces(pieces, index1, index2) {
 }
 
 function getEmptyIndex(pieces) {
-  return pieces.indexOf(pieces.length);
+  return pieces.indexOf(pieces.length - 1);
 }
 
 function isValidMove(pieces, clickedIndex, gridSize) {
@@ -189,23 +184,28 @@ function renderPuzzle() {
   
   const image = stoneCarvingImages[gameState.currentImageIndex];
   const totalPieces = gameState.difficulty * gameState.difficulty;
-  const percentage = 100 / gameState.difficulty;
+  const emptyValue = totalPieces - 1;
+  const gridSize = gameState.difficulty;
   
   gameState.puzzlePieces.forEach((piece, index) => {
     const pieceElement = document.createElement('div');
     pieceElement.className = 'puzzle-piece';
     pieceElement.dataset.index = index;
     
-    if (piece === totalPieces) {
+    if (piece === emptyValue) {
       pieceElement.classList.add('empty');
     } else {
-      const row = Math.floor((piece - 1) / gameState.difficulty);
-      const col = (piece - 1) % gameState.difficulty;
-      
       pieceElement.style.backgroundImage = `url(${image.imageUrl})`;
-      pieceElement.style.backgroundSize = `${gameState.difficulty * 100}%`;
-      pieceElement.style.backgroundPosition = `${col * percentage}% ${row * percentage}%`;
+      pieceElement.style.backgroundSize = `${gridSize * 100}% ${gridSize * 100}%`;
       pieceElement.style.backgroundRepeat = 'no-repeat';
+      
+      const pieceRow = Math.floor(piece / gridSize);
+      const pieceCol = piece % gridSize;
+      
+      const x = gridSize === 1 ? 50 : (pieceCol / (gridSize - 1)) * 100;
+      const y = gridSize === 1 ? 50 : (pieceRow / (gridSize - 1)) * 100;
+      
+      pieceElement.style.backgroundPosition = `${x}% ${y}%`;
     }
     
     if (gameState.selectedPiece === index) {
@@ -219,8 +219,6 @@ function renderPuzzle() {
 
 function handlePieceClick(index) {
   if (gameState.isCompleted) return;
-  
-  playSound();
   
   const { puzzlePieces, difficulty, moves, selectedPiece } = gameState;
   
@@ -333,13 +331,22 @@ function startGame() {
   
   document.getElementById('completion-message').classList.remove('show');
   
-  renderPuzzle();
   showPage('game-page');
   
   if (gameState.timerInterval) {
     clearInterval(gameState.timerInterval);
   }
-  gameState.timerInterval = setInterval(updateTimer, 1000);
+  
+  const img = new Image();
+  img.onload = () => {
+    renderPuzzle();
+    gameState.timerInterval = setInterval(updateTimer, 1000);
+  };
+  img.onerror = () => {
+    renderPuzzle();
+    gameState.timerInterval = setInterval(updateTimer, 1000);
+  };
+  img.src = image.imageUrl;
 }
 
 function goToComplete() {
@@ -379,7 +386,7 @@ function useHint() {
   const correctPositions = [];
   
   puzzlePieces.forEach((piece, index) => {
-    if (piece !== puzzlePieces.length && piece !== index + 1) {
+    if (piece !== puzzlePieces.length - 1 && piece !== index) {
       correctPositions.push(piece);
     }
   });
@@ -387,7 +394,7 @@ function useHint() {
   if (correctPositions.length > 0) {
     const randomPiece = correctPositions[Math.floor(Math.random() * correctPositions.length)];
     const currentIndex = puzzlePieces.indexOf(randomPiece);
-    const correctIndex = randomPiece - 1;
+    const correctIndex = randomPiece;
     
     const canMoveCurrent = isValidMove(puzzlePieces, currentIndex, difficulty);
     const canMoveCorrect = isValidMove(puzzlePieces, correctIndex, difficulty);
